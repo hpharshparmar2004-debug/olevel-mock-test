@@ -1,0 +1,1498 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>O Level M1 – Mock Test</title>
+
+<style>
+body {
+    margin: 0;
+    padding: 0;
+    font-family: Arial, sans-serif;
+    background: #f2f2f2;
+}
+
+/* LOGIN PAGE */
+#loginPage {
+    width: 100%;
+    height: 100vh;
+    background: #1a1a1a;
+    color: white;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+}
+#loginPage h2 {
+    margin-bottom: 25px;
+    font-size: 28px;
+}
+.loginBox {
+    background: #222;
+    padding: 25px;
+    border-radius: 10px;
+    width: 300px;
+}
+.loginBox input {
+    width: 100%;
+    padding: 12px;
+    margin: 10px 0;
+    border: none;
+    border-radius: 6px;
+}
+#loginBtn {
+    width: 100%;
+    padding: 12px;
+    background: #3498db;
+    border: none;
+    border-radius: 6px;
+    color: white;
+    cursor: pointer;
+    font-size: 16px;
+}
+#errorMsg {
+    color: red;
+    margin-top: 10px;
+    text-align: center;
+}
+
+/* QUIZ PAGE */
+#quizPage {
+    display: none;
+    padding: 20px;
+}
+
+.topBar {
+    display: flex;
+    justify-content: space-between;
+    margin-bottom: 20px;
+}
+#usernameDisplay {
+    font-weight: bold;
+}
+#timer {
+    font-size: 18px;
+    font-weight: bold;
+    color: red;
+}
+
+/* QUESTION CARD */
+.questionCard {
+    background: white;
+    padding: 20px;
+    border-radius: 10px;
+    box-shadow: 0 0 10px rgba(0,0,0,0.1);
+}
+.options input {
+    margin-right: 10px;
+}
+.navButtons {
+    margin-top: 20px;
+    display: flex;
+    justify-content: space-between;
+}
+.navButtons button {
+    padding: 10px 20px;
+    font-size: 16px;
+    border: none;
+    border-radius: 6px;
+    cursor: pointer;
+}
+#nextBtn { background: #2ecc71; color: white; }
+#prevBtn { background: #9b59b6; color: white; }
+#submitBtn { background: #3498db; color: white; width: 100%; margin-top: 20px; }
+
+/* QUESTION PALETTE */
+#palette {
+    display: grid;
+    grid-template-columns: repeat(10, 1fr);
+    grid-gap: 8px;
+    margin-top: 20px;
+}
+.pBtn {
+    padding: 10px;
+    border-radius: 50%;
+    background: red;
+    color: white;
+    text-align: center;
+    cursor: pointer;
+}
+.pBtn.green {
+    background: green;
+}
+</style>
+
+</head>
+<body>
+
+<!-- LOGIN PAGE -->
+<div id="loginPage">
+    <h2>Login to Start the Test</h2>
+    <div class="loginBox">
+        <input type="text" id="username" placeholder="Enter Username (rgcsm###)">
+        <input type="password" id="password" placeholder="Enter Password (###)">
+        <button id="loginBtn" onclick="validateLogin()">Login</button>
+        <div id="errorMsg"></div>
+    </div>
+</div>
+
+<!-- QUIZ PAGE -->
+<div id="quizPage">
+    <div class="topBar">
+        <div id="usernameDisplay"></div>
+        <div id="timer">60:00</div>
+    </div>
+
+    <div id="questionContainer"></div>
+
+    <div class="navButtons">
+        <button id="prevBtn" onclick="prevQuestion()">Previous</button>
+        <button id="nextBtn" onclick="nextQuestion()">Save & Next</button>
+    </div>
+
+    <button id="submitBtn" onclick="submitQuiz()">SUBMIT</button>
+
+    <h3>Question Palette:</h3>
+    <div id="palette"></div>
+</div>
+
+<script>
+let currentQuestion = 0;
+let answers = {};
+let answered = {};
+let quizStarted = false;
+let timerInterval;
+
+function validateLogin() {
+    let user = document.getElementById("username").value.trim();
+    let pass = document.getElementById("password").value.trim();
+
+    if (!/^rgcsm\d{3}$/.test(user)) {
+        document.getElementById("errorMsg").textContent = "Invalid Username Format!";
+        return;
+    }
+
+    let numPart = user.slice(5);
+    if (pass !== numPart) {
+        document.getElementById("errorMsg").textContent = "Invalid Password!";
+        return;
+    }
+
+    document.getElementById("loginPage").style.display = "none";
+    document.getElementById("quizPage").style.display = "block";
+
+    document.getElementById("usernameDisplay").textContent = "User: " + user;
+
+    startTimer();
+    loadQuestion(0);
+    renderPalette();
+}
+
+function startTimer() {
+    let minutes = 60;
+    let seconds = 0;
+
+    timerInterval = setInterval(() => {
+        if (seconds === 0) {
+            if (minutes === 0) {
+                clearInterval(timerInterval);
+                submitQuiz();
+                return;
+            }
+            minutes--;
+            seconds = 59;
+        } else {
+            seconds--;
+        }
+
+        document.getElementById("timer").textContent =
+            (minutes < 10 ? "0" : "") + minutes + ":" +
+            (seconds < 10 ? "0" : "") + seconds;
+
+    }, 1000);
+}
+function loadQuestion(index) {
+    currentQuestion = index;
+
+    let q = questions[index];
+
+    let html = `
+        <div class='questionCard'>
+            <h2>Question ${index + 1}:</h2>
+            <p>${q.question}</p>
+
+            <div class='options'>
+                ${q.options.map((opt, i) => `
+                    <label>
+                        <input type="radio" name="q${index}" value="${String.fromCharCode(65+i)}"
+                        onchange="selectOption(${index}, '${String.fromCharCode(65+i)}')"
+                        ${answers[index] === String.fromCharCode(65+i) ? "checked" : ""}>
+                        ${String.fromCharCode(65+i)}. ${opt}
+                    </label><br>
+                `).join('')}
+            </div>
+        </div>
+    `;
+
+    document.getElementById("questionContainer").innerHTML = html;
+}
+
+function selectOption(qIndex, opt) {
+    answers[qIndex] = opt;
+    answered[qIndex] = true;
+    updatePalette();
+}
+
+function renderPalette() {
+    let palette = document.getElementById("palette");
+    palette.innerHTML = "";
+
+    for (let i = 0; i < questions.length; i++) {
+        let btn = document.createElement("div");
+        btn.className = "pBtn";
+        btn.textContent = i + 1;
+
+        if (answered[i]) btn.classList.add("green");
+
+        btn.onclick = () => loadQuestion(i);
+        palette.appendChild(btn);
+    }
+}
+
+function updatePalette() {
+    let all = document.querySelectorAll(".pBtn");
+
+    all.forEach((btn, i) => {
+        if (answered[i]) btn.classList.add("green");
+    });
+}
+
+function nextQuestion() {
+    if (currentQuestion < questions.length - 1) {
+        loadQuestion(currentQuestion + 1);
+    }
+}
+
+function prevQuestion() {
+    if (currentQuestion > 0) {
+        loadQuestion(currentQuestion - 1);
+    }
+}
+let questions = [
+
+/* --------------------- Q1 --------------------- */
+{
+question: "Which of the following is NOT an input device?",
+options: [
+"Keyboard",
+"Mouse",
+"Scanner",
+"Monitor"
+],
+answer: "D"
+},
+
+/* --------------------- Q2 --------------------- */
+{
+question: "Which of the following is an example of system software?",
+options: [
+"MS Word",
+"MS Excel",
+"Operating System",
+"Tally"
+],
+answer: "C"
+},
+
+/* --------------------- Q3 --------------------- */
+{
+question: "The smallest unit of data in a computer is:",
+options: [
+"Bit",
+"Byte",
+"Nibble",
+"KB"
+],
+answer: "A"
+},
+
+/* --------------------- Q4 --------------------- */
+{
+question: "Which of the following is NOT an example of secondary storage?",
+options: [
+"Floppy Disk",
+"Hard Disk",
+"RAM",
+"CD-ROM"
+],
+answer: "C"
+},
+
+/* --------------------- Q5 --------------------- */
+{
+question: "UNIVAC is an example of:",
+options: [
+"First generation computer",
+"Second generation computer",
+"Third generation computer",
+"Fourth generation computer"
+],
+answer: "A"
+},
+
+/* --------------------- Q6 --------------------- */
+{
+question: "Which protocol is used to send emails?",
+options: [
+"SMTP",
+"FTP",
+"HTTP",
+"TCP"
+],
+answer: "A"
+},
+
+/* --------------------- Q7 --------------------- */
+{
+question: "What does URL stand for?",
+options: [
+"Uniform Resource Locator",
+"Universal Resource Link",
+"Uniform Registered Link",
+"Unified Resource Locator"
+],
+answer: "A"
+},
+
+/* --------------------- Q8 --------------------- */
+{
+question: "Which key is used to refresh a webpage?",
+options: [
+"F2",
+"F5",
+"F11",
+"Ctrl + F"
+],
+answer: "B"
+},
+
+/* --------------------- Q9 --------------------- */
+{
+question: "Which computer memory is volatile?",
+options: [
+"ROM",
+"Hard Disk",
+"Floppy Disk",
+"RAM"
+],
+answer: "D"
+},
+
+/* --------------------- Q10 --------------------- */
+{
+question: "Which number system uses base 16?",
+options: [
+"Binary",
+"Octal",
+"Decimal",
+"Hexadecimal"
+],
+answer: "D"
+},
+
+/* --------------------- Q11 --------------------- */
+{
+question: "HTML is used to:",
+options: [
+"Design web pages",
+"Compile code",
+"Debug programs",
+"Encrypt data"
+],
+answer: "A"
+},
+
+/* --------------------- Q12 --------------------- */
+{
+question: "Which of the following is an example of an operating system?",
+options: [
+"Windows",
+"Oracle",
+"Firefox",
+"Visual Basic"
+],
+answer: "A"
+},
+
+/* --------------------- Q13 --------------------- */
+{
+question: "Which command is used to copy files in DOS?",
+options: [
+"COPY",
+"COPYFILE",
+"CLONE",
+"PASTE"
+],
+answer: "A"
+},
+
+/* --------------------- Q14 --------------------- */
+{
+question: "Which of these is an output device?",
+options: [
+"Joystick",
+"Keyboard",
+"Printer",
+"Scanner"
+],
+answer: "C"
+},
+
+/* --------------------- Q15 --------------------- */
+{
+question: "ISP stands for:",
+options: [
+"Internet Service Provider",
+"Internal Service Protocol",
+"International Server Protocol",
+"Internet Software Program"
+],
+answer: "A"
+},
+
+/* --------------------- Q16 --------------------- */
+{
+question: "Which of these is NOT an operating system?",
+options: [
+"Linux",
+"Unix",
+"Mac OS",
+"MS Office"
+],
+answer: "D"
+},
+
+/* --------------------- Q17 --------------------- */
+{
+question: "Which shortcut is used to select all?",
+options: [
+"Ctrl + C",
+"Ctrl + S",
+"Ctrl + A",
+"Ctrl + X"
+],
+answer: "C"
+},
+
+/* --------------------- Q18 --------------------- */
+{
+question: "Which technology is used in ATM cards?",
+options: [
+"Magnetic Strip",
+"Laser",
+"Infrared",
+"Ultraviolet"
+],
+answer: "A"
+},
+
+/* --------------------- Q19 --------------------- */
+{
+question: "Which of these is a web browser?",
+options: [
+"Chrome",
+"Windows",
+"Linux",
+"Android"
+],
+answer: "A"
+},
+
+/* --------------------- Q20 --------------------- */
+{
+question: "What is the full form of PDF?",
+options: [
+"Portable Document Format",
+"Print Data File",
+"Public Document File",
+"Portable Data Folder"
+],
+answer: "A"
+},
+
+/* --------------------- Q21 --------------------- */
+{
+question: "Which is a pointing device?",
+options: [
+"Keyboard",
+"Printer",
+"Mouse",
+"Monitor"
+],
+answer: "C"
+},
+
+/* --------------------- Q22 --------------------- */
+{
+question: "Which is used to uniquely identify a computer on a network?",
+options: [
+"URL",
+"IP Address",
+"HTML",
+"HTTP"
+],
+answer: "B"
+},
+
+/* --------------------- Q23 --------------------- */
+{
+question: "Where are deleted files stored?",
+options: [
+"Desktop",
+"Recycle Bin",
+"Taskbar",
+"My Computer"
+],
+answer: "B"
+},
+
+/* --------------------- Q24 --------------------- */
+{
+question: "Which of the following is a search engine?",
+options: [
+"Google",
+"Excel",
+"Oracle",
+"PowerPoint"
+],
+answer: "A"
+},
+
+/* --------------------- Q25 --------------------- */
+{
+question: "Which key is used to delete characters to the left of the cursor?",
+options: [
+"Delete",
+"Backspace",
+"Shift",
+"Spacebar"
+],
+answer: "B"
+},
+/* --------------------- Q26 --------------------- */
+{
+question: "What does CPU stand for?",
+options: [
+"Central Processing Unit",
+"Computer Personal Unit",
+"Central Program Utility",
+"Control Processing Unit"
+],
+answer: "A"
+},
+
+/* --------------------- Q27 --------------------- */
+{
+question: "Which device is used to connect computers in a LAN?",
+options: [
+"Hub",
+"Scanner",
+"Printer",
+"Speaker"
+],
+answer: "A"
+},
+
+/* --------------------- Q28 --------------------- */
+{
+question: "Which of the following is NOT an example of application software?",
+options: [
+"MS Word",
+"PowerPoint",
+"Windows",
+"Photoshop"
+],
+answer: "C"
+},
+
+/* --------------------- Q29 --------------------- */
+{
+question: "What is the full form of HTTP?",
+options: [
+"Hyper Text Transfer Protocol",
+"Hyper Transfer Text Process",
+"High Text Transfer Protocol",
+"Hyperlink Text Process"
+],
+answer: "A"
+},
+
+/* --------------------- Q30 --------------------- */
+{
+question: "Which shortcut is used to save a file?",
+options: [
+"Ctrl + A",
+"Ctrl + S",
+"Ctrl + V",
+"Ctrl + D"
+],
+answer: "B"
+},
+
+/* --------------------- Q31 --------------------- */
+{
+question: "Which of these is NOT a browser?",
+options: [
+"Firefox",
+"Chrome",
+"Excel",
+"Edge"
+],
+answer: "C"
+},
+
+/* --------------------- Q32 --------------------- */
+{
+question: "What is phishing?",
+options: [
+"Sending fraudulent emails to steal information",
+"Downloading files",
+"Typing errors",
+"Creating backups"
+],
+answer: "A"
+},
+
+/* --------------------- Q33 --------------------- */
+{
+question: "Which of the following is used to protect a computer from viruses?",
+options: [
+"Firewall",
+"Compiler",
+"Notepad",
+"Paint"
+],
+answer: "A"
+},
+
+/* --------------------- Q34 --------------------- */
+{
+question: "Which device converts digital signals to analog and vice-versa?",
+options: [
+"Router",
+"Switch",
+"Modem",
+"Repeater"
+],
+answer: "C"
+},
+
+/* --------------------- Q35 --------------------- */
+{
+question: "Which of the following is NOT a storage device?",
+options: [
+"Pen Drive",
+"CD",
+"Monitor",
+"Hard Disk"
+],
+answer: "C"
+},
+
+/* --------------------- Q36 --------------------- */
+{
+question: "One kilobyte (KB) equals:",
+options: [
+"100 bytes",
+"1024 bytes",
+"1000 bytes",
+"1204 bytes"
+],
+answer: "B"
+},
+
+/* --------------------- Q37 --------------------- */
+{
+question: "The extension of a Word document is:",
+options: [
+".xls",
+".ppt",
+".docx",
+".mdb"
+],
+answer: "C"
+},
+
+/* --------------------- Q38 --------------------- */
+{
+question: "Which of the following is used for video conferencing?",
+options: [
+"Projector",
+"Scanner",
+"Webcam",
+"Joystick"
+],
+answer: "C"
+},
+
+/* --------------------- Q39 --------------------- */
+{
+question: "Which of these is NOT an email provider?",
+options: [
+"Gmail",
+"Yahoo",
+"Hotmail",
+"Firefox"
+],
+answer: "D"
+},
+
+/* --------------------- Q40 --------------------- */
+{
+question: "Which of the following is NOT a programming language?",
+options: [
+"Python",
+"Java",
+"C++",
+"Excel"
+],
+answer: "D"
+},
+
+/* --------------------- Q41 --------------------- */
+{
+question: "Which company developed Windows OS?",
+options: [
+"Google",
+"Apple",
+"Microsoft",
+"IBM"
+],
+answer: "C"
+},
+
+/* --------------------- Q42 --------------------- */
+{
+question: "Which key is used to move to the beginning of a line?",
+options: [
+"Home",
+"End",
+"Insert",
+"Shift"
+],
+answer: "A"
+},
+
+/* --------------------- Q43 --------------------- */
+{
+question: "Which memory is permanent?",
+options: [
+"RAM",
+"ROM",
+"Cache",
+"Register"
+],
+answer: "B"
+},
+
+/* --------------------- Q44 --------------------- */
+{
+question: "Which of the following is NOT a valid file extension?",
+options: [
+".png",
+".exe",
+".txt",
+".xyz"
+],
+answer: "D"
+},
+
+/* --------------------- Q45 --------------------- */
+{
+question: "Which unit is used to measure speed of a processor?",
+options: [
+"Mbps",
+"GHz",
+"kg",
+"rpm"
+],
+answer: "B"
+},
+
+/* --------------------- Q46 --------------------- */
+{
+question: "What is BIOS used for?",
+options: [
+"To manage basic input/output operations",
+"To store images",
+"To edit videos",
+"To create web pages"
+],
+answer: "A"
+},
+
+/* --------------------- Q47 --------------------- */
+{
+question: "The physical parts of the computer are called:",
+options: [
+"Software",
+"Hardware",
+"Data",
+"Firmware"
+],
+answer: "B"
+},
+
+/* --------------------- Q48 --------------------- */
+{
+question: "Which of the following is a spreadsheet software?",
+options: [
+"MS Excel",
+"MS Paint",
+"MS Word",
+"Notepad"
+],
+answer: "A"
+},
+
+/* --------------------- Q49 --------------------- */
+{
+question: "Which of the following is an open-source OS?",
+options: [
+"Windows",
+"Linux",
+"MacOS",
+"iOS"
+],
+answer: "B"
+},
+
+/* --------------------- Q50 --------------------- */
+{
+question: "Which key deletes characters to the right of the cursor?",
+options: [
+"Backspace",
+"Delete",
+"Shift",
+"Ctrl"
+],
+answer: "B"
+},
+/* --------------------- Q51 --------------------- */
+{
+question: "Which program is used to browse the Internet?",
+options: [
+"MS Word",
+"Google Chrome",
+"MS Excel",
+"Antivirus"
+],
+answer: "B"
+},
+
+/* --------------------- Q52 --------------------- */
+{
+question: "Which of these is NOT a type of computer network?",
+options: [
+"LAN",
+"WAN",
+"MAN",
+"JAN"
+],
+answer: "D"
+},
+
+/* --------------------- Q53 --------------------- */
+{
+question: "Which device provides wireless connectivity?",
+options: [
+"Router",
+"Scanner",
+"Keyboard",
+"Monitor"
+],
+answer: "A"
+},
+
+/* --------------------- Q54 --------------------- */
+{
+question: "Which command is used to remove files in DOS?",
+options: [
+"DEL",
+"UNDO",
+"REMOVE",
+"DELETE"
+],
+answer: "A"
+},
+
+/* --------------------- Q55 --------------------- */
+{
+question: "What does GUI stand for?",
+options: [
+"Graphical User Interface",
+"General Utility Interface",
+"Graphical Universal Input",
+"Generation Utility Input"
+],
+answer: "A"
+},
+
+/* --------------------- Q56 --------------------- */
+{
+question: "Which storage is temporary?",
+options: [
+"ROM",
+"RAM",
+"Hard Disk",
+"DVD"
+],
+answer: "B"
+},
+
+/* --------------------- Q57 --------------------- */
+{
+question: "The brain of the computer is:",
+options: [
+"Mouse",
+"CPU",
+"Monitor",
+"Keyboard"
+],
+answer: "B"
+},
+
+/* --------------------- Q58 --------------------- */
+{
+question: "Which device allows you to print a hard copy?",
+options: [
+"Projector",
+"Speaker",
+"Printer",
+"Modem"
+],
+answer: "C"
+},
+
+/* --------------------- Q59 --------------------- */
+{
+question: "Which type of software is MS Excel?",
+options: [
+"Spreadsheet",
+"Operating System",
+"Browser",
+"Utility"
+],
+answer: "A"
+},
+
+/* --------------------- Q60 --------------------- */
+{
+question: "Which of these is NOT a search engine?",
+options: [
+"Google",
+"Bing",
+"Yahoo",
+"Excel"
+],
+answer: "D"
+},
+
+/* --------------------- Q61 --------------------- */
+{
+question: "Which protocol is used for accessing web pages?",
+options: [
+"HTTP",
+"SMTP",
+"FTP",
+"POP3"
+],
+answer: "A"
+},
+
+/* --------------------- Q62 --------------------- */
+{
+question: "The shortcut key for paste is:",
+options: [
+"Ctrl + P",
+"Ctrl + V",
+"Ctrl + X",
+"Ctrl + A"
+],
+answer: "B"
+},
+
+/* --------------------- Q63 --------------------- */
+{
+question: "Which port is used to connect a pen drive?",
+options: [
+"VGA",
+"USB",
+"HDMI",
+"LAN"
+],
+answer: "B"
+},
+
+/* --------------------- Q64 --------------------- */
+{
+question: "What is the basic unit of a spreadsheet?",
+options: [
+"Cell",
+"Table",
+"File",
+"Page"
+],
+answer: "A"
+},
+
+/* --------------------- Q65 --------------------- */
+{
+question: "Which of the following is NOT a valid email component?",
+options: [
+"Username",
+"Domain",
+"Extension",
+"Monitor"
+],
+answer: "D"
+},
+
+/* --------------------- Q66 --------------------- */
+{
+question: "Which of the following is an online storage service?",
+options: [
+"Google Drive",
+"MS Word",
+"Excel",
+"PowerPoint"
+],
+answer: "A"
+},
+
+/* --------------------- Q67 --------------------- */
+{
+question: "Which of these is NOT a mobile operating system?",
+options: [
+"Android",
+"iOS",
+"Windows 11",
+"Blackberry OS"
+],
+answer: "C"
+},
+
+/* --------------------- Q68 --------------------- */
+{
+question: "The part of the CPU that performs calculations is:",
+options: [
+"ALU",
+"CU",
+"RAM",
+"ROM"
+],
+answer: "A"
+},
+
+/* --------------------- Q69 --------------------- */
+{
+question: "A computer virus is:",
+options: [
+"A hardware device",
+"A malicious program",
+"An operating system",
+"A spreadsheet"
+],
+answer: "B"
+},
+
+/* --------------------- Q70 --------------------- */
+{
+question: "Which file system is used in Windows?",
+options: [
+"NTFS",
+"ext4",
+"HFS",
+"FAT only"
+],
+answer: "A"
+},
+
+/* --------------------- Q71 --------------------- */
+{
+question: "Which of these is NOT a function of an operating system?",
+options: [
+"File management",
+"Process management",
+"Formatting a book",
+"Memory management"
+],
+answer: "C"
+},
+
+/* --------------------- Q72 --------------------- */
+{
+question: "Which of these is a biometric device?",
+options: [
+"Joystick",
+"Fingerprint Scanner",
+"Printer",
+"Monitor"
+],
+answer: "B"
+},
+
+/* --------------------- Q73 --------------------- */
+{
+question: "The shortcut key to cut text is:",
+options: [
+"Ctrl + C",
+"Ctrl + S",
+"Ctrl + X",
+"Ctrl + V"
+],
+answer: "C"
+},
+
+/* --------------------- Q74 --------------------- */
+{
+question: "Which device is required for Internet connection?",
+options: [
+"Modem",
+"Speaker",
+"Monitor",
+"Keyboard"
+],
+answer: "A"
+},
+
+/* --------------------- Q75 --------------------- */
+{
+question: "Which of the following is NOT an example of malware?",
+options: [
+"Worm",
+"Trojan",
+"Spyware",
+"Compiler"
+],
+answer: "D"
+},
+/* --------------------- Q76 --------------------- */
+{
+question: "Which of these is used to connect multiple networks?",
+options: [
+"Router",
+"Hub",
+"Switch",
+"Printer"
+],
+answer: "A"
+},
+
+/* --------------------- Q77 --------------------- */
+{
+question: "Which device stores data permanently?",
+options: [
+"RAM",
+"ROM",
+"Hard Disk",
+"Cache"
+],
+answer: "C"
+},
+
+/* --------------------- Q78 --------------------- */
+{
+question: "Which of the following is a cloud computing platform?",
+options: [
+"Google Drive",
+"AWS",
+"MS Word",
+"Photoshop"
+],
+answer: "B"
+},
+
+/* --------------------- Q79 --------------------- */
+{
+question: "Which key combination is used to undo an action?",
+options: [
+"Ctrl + Z",
+"Ctrl + Y",
+"Ctrl + C",
+"Ctrl + V"
+],
+answer: "A"
+},
+
+/* --------------------- Q80 --------------------- */
+{
+question: "Which of the following is a programming language?",
+options: [
+"Python",
+"HTML",
+"CSS",
+"MS Excel"
+],
+answer: "A"
+},
+
+/* --------------------- Q81 --------------------- */
+{
+question: "Which of these devices is used for pointing?",
+options: [
+"Keyboard",
+"Mouse",
+"Monitor",
+"Printer"
+],
+answer: "B"
+},
+
+/* --------------------- Q82 --------------------- */
+{
+question: "Which network topology has a central hub?",
+options: [
+"Ring",
+"Bus",
+"Star",
+"Mesh"
+],
+answer: "C"
+},
+
+/* --------------------- Q83 --------------------- */
+{
+question: "Which of the following is NOT a type of computer memory?",
+options: [
+"RAM",
+"ROM",
+"Flash",
+"CD-ROM"
+],
+answer: "D"
+},
+
+/* --------------------- Q84 --------------------- */
+{
+question: "Which protocol is used to send emails securely?",
+options: [
+"SMTP",
+"IMAP",
+"POP3",
+"HTTPS"
+],
+answer: "B"
+},
+
+/* --------------------- Q85 --------------------- */
+{
+question: "Which device converts analog signals to digital signals?",
+options: [
+"Modem",
+"Router",
+"Switch",
+"Hub"
+],
+answer: "A"
+},
+
+/* --------------------- Q86 --------------------- */
+{
+question: "Which of these is a type of malware?",
+options: [
+"Trojan",
+"Printer",
+"Monitor",
+"Scanner"
+],
+answer: "A"
+},
+
+/* --------------------- Q87 --------------------- */
+{
+question: "Which key is used to open the start menu in Windows?",
+options: [
+"Alt",
+"Ctrl",
+"Windows Key",
+"Shift"
+],
+answer: "C"
+},
+
+/* --------------------- Q88 --------------------- */
+{
+question: "Which of the following is used for creating presentations?",
+options: [
+"MS Word",
+"MS Excel",
+"MS PowerPoint",
+"MS Access"
+],
+answer: "C"
+},
+
+/* --------------------- Q89 --------------------- */
+{
+question: "Which of these is NOT a valid IP address format?",
+options: [
+"192.168.1.1",
+"255.255.255.0",
+"300.168.1.1",
+"10.0.0.1"
+],
+answer: "C"
+},
+
+/* --------------------- Q90 --------------------- */
+{
+question: "Which of these is a video streaming platform?",
+options: [
+"YouTube",
+"MS Word",
+"Excel",
+"PowerPoint"
+],
+answer: "A"
+},
+
+/* --------------------- Q91 --------------------- */
+{
+question: "Which device is required for video conferencing?",
+options: [
+"Webcam",
+"Scanner",
+"Printer",
+"Joystick"
+],
+answer: "A"
+},
+
+/* --------------------- Q92 --------------------- */
+{
+question: "Which software is used for photo editing?",
+options: [
+"MS Paint",
+"Photoshop",
+"MS Word",
+"Excel"
+],
+answer: "B"
+},
+
+/* --------------------- Q93 --------------------- */
+{
+question: "Which of the following is NOT a type of computer network?",
+options: [
+"LAN",
+"WAN",
+"MAN",
+"CPU"
+],
+answer: "D"
+},
+
+/* --------------------- Q94 --------------------- */
+{
+question: "Which of these is a web development language?",
+options: [
+"HTML",
+"Python",
+"Java",
+"All of the above"
+],
+answer: "D"
+},
+
+/* --------------------- Q95 --------------------- */
+{
+question: "Which key combination is used to copy text?",
+options: [
+"Ctrl + C",
+"Ctrl + V",
+"Ctrl + X",
+"Ctrl + Z"
+],
+answer: "A"
+},
+
+/* --------------------- Q96 --------------------- */
+{
+question: "Which of these is a storage device?",
+options: [
+"RAM",
+"ROM",
+"Hard Disk",
+"CPU"
+],
+answer: "C"
+},
+
+/* --------------------- Q97 --------------------- */
+{
+question: "Which of these is a browser extension?",
+options: [
+"AdBlock",
+"MS Word",
+"Photoshop",
+"Excel"
+],
+answer: "A"
+},
+
+/* --------------------- Q98 --------------------- */
+{
+question: "Which device connects a computer to the Internet?",
+options: [
+"Router",
+"Monitor",
+"Keyboard",
+"Mouse"
+],
+answer: "A"
+},
+
+/* --------------------- Q99 --------------------- */
+{
+question: "Which of the following is NOT a spreadsheet software?",
+options: [
+"MS Excel",
+"Google Sheets",
+"MS Word",
+"LibreOffice Calc"
+],
+answer: "C"
+},
+
+/* --------------------- Q100 --------------------- */
+{
+question: "Which of these is used for network troubleshooting?",
+options: [
+"Ping command",
+"MS Word",
+"Photoshop",
+"Excel"
+],
+answer: "A"
+}
+];
+function submitQuiz() {
+    clearInterval(timerInterval); // stop timer
+
+    let score = 0;
+    questions.forEach((q, i) => {
+        if (answers[i] === q.answer) score++;
+    });
+
+    // Show score to user
+    alert("Quiz submitted!\nYour score: " + score + " / " + questions.length);
+
+    // Reload page to restart quiz if needed
+    location.reload();
+}
+</script>
+
+</body>
+</html>
